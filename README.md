@@ -61,22 +61,56 @@ Windows 双上行按目的分流：**指定的几个 IP 走校园网 / 内网，
 - 两条独立的上网线路
 - 内网那条必须是 Wi-Fi（脚本按「网络配置文件名称」认它）
 
-## 30 秒上手
+## 部署（三种方式，任选一种）
+
+### 方式 1 · 双击跑（最简单，不用命令行）
+
+1. 页面上点 **Code → Download ZIP**，解压到任意目录
+2. 双击 **`deploy.cmd`**
+3. 第一次运行会生成 `config.json` 并打开记事本，改两处后保存：
+   - `splitProfileMatch`：内网 Wi-Fi 的「网络配置名」
+   - `targets`：要走内网那张网卡的服务器 IP
+4. 再双击一次 `deploy.cmd`，UAC 弹窗点「是」，装完自动打印检查结果
+
+不知道 `splitProfileMatch` 填什么？先跑：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\src\discover.ps1
+```
+
+它会把当前所有网络连接、各自有没有默认路由列出来，照着填就行。
+
+### 方式 2 · 让 AI Agent 部署
+
+把下面这段直接发给你的编码助手（Codex / Claude Code / Cursor / DSH 都行）：
+
+```
+帮我部署这个仓库：https://github.com/caronck/win-dual-uplink-split
+
+1. 先运行 src/discover.ps1，把当前网络连接列表给我看
+2. 问我哪条是内网线路、要走内网的 IP 有哪些
+3. 确认后运行：src/install.ps1 -ProfileMatch "<配置名>" -Targets "<IP,IP>"
+4. 用 src/check.ps1 验证，逐项告诉我结果
+```
+
+仓库根目录有 [`AGENTS.md`](AGENTS.md)，它会约束助手：需要管理员权限、检查不过不能报成功、
+不要碰管理范围之外的防火墙和路由、不要擅自卸载。多数编码助手会自动读这个文件。
+
+### 方式 3 · 手动（想看清楚每一步）
 
 ```powershell
 git clone https://github.com/caronck/win-dual-uplink-split.git
 cd win-dual-uplink-split
 
-# 1. 建配置
-Copy-Item config.example.json config.json
-notepad config.json
+# 一条命令：写配置 + 安装
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\src\install.ps1 `
+    -ProfileMatch "campus-wifi*" -Targets "10.0.0.1,10.0.0.2"
 
-# 2. 管理员 PowerShell 里安装
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\src\install.ps1
-
-# 3. 验证
+# 验证
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\src\check.ps1
 ```
+
+`install.ps1` 带上 `-ProfileMatch` / `-Targets` 时会自动生成 `config.json`，不用手动编辑。
 
 `config.json`：
 
@@ -135,15 +169,19 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\src\uninstall.ps1
 ## 目录结构
 
 ```
-src/common.ps1      共享函数：读配置、找网卡、写日志
-src/apply.ps1       核心：防火墙 + 路由（幂等）
-src/install.ps1     应用一次 + 注册任务
-src/uninstall.ps1   全部撤销
-src/check.ps1       只读状态报告
-src/monitor.ps1     常驻监控 + 桌面通知
-src/log.ps1         回查历史
-src/probe.ps1       一次性探测每类流量实际走哪张网卡
-docs/how-it-works.md 原理解释
+deploy.cmd            双击入口（自动提权）
+AGENTS.md             给 AI 编码助手的部署说明
+src/discover.ps1      列出当前网络连接，帮你挑线路
+src/deploy.ps1        deploy.cmd 背后的一键部署逻辑
+src/common.ps1        共享函数：读配置、找网卡、写日志
+src/apply.ps1         核心：防火墙 + 路由（幂等）
+src/install.ps1       应用一次 + 注册任务（支持命令行参数）
+src/uninstall.ps1     全部撤销
+src/check.ps1         只读状态报告
+src/monitor.ps1       常驻监控 + 桌面通知
+src/log.ps1           回查历史
+src/probe.ps1         一次性探测每类流量实际走哪张网卡
+docs/how-it-works.md  原理解释
 ```
 
 ## License

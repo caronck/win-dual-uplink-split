@@ -1,15 +1,57 @@
 ﻿<#
-  安装：立即应用一次分流，并注册两个计划任务。
-  需要管理员权限。运行一次即可。
+  安装：应用分流 + 注册计划任务。
+  可以不带参数（读 config.json），也可以一条命令直接部署：
+
+    .\src\install.ps1 -ProfileMatch "campus-wifi*" -Targets "10.0.0.1,10.0.0.2"
+
+  给了参数会自动写入 config.json。需要管理员权限。
 #>
+[CmdletBinding()]
+param(
+    [string]$ProfileMatch,
+    [string]$Targets,
+    [string]$GroupName,
+    [int]$TcpPort
+)
+
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1')
 
+# --- 参数优先：先落盘成 config.json -----------------------------------------
+if ($ProfileMatch -or $Targets -or $GroupName -or $TcpPort) {
+    $existing = $null
+    if (Test-Path -LiteralPath $script:ConfigPath) {
+        try { $existing = Get-Content -LiteralPath $script:ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
+    }
+
+    $targetList = @()
+    if ($Targets) {
+        $targetList = @($Targets -split '[,;\s]+' | Where-Object { $_ })
+    } elseif ($existing -and $existing.targets) {
+        $targetList = @($existing.targets)
+    }
+    if ($targetList.Count -eq 0) {
+        throw '没有目标地址。请加 -Targets "10.0.0.1,10.0.0.2"，或先填好 config.json。'
+    }
+
+    $configObject = [ordered]@{
+        splitProfileMatch = if ($ProfileMatch) { $ProfileMatch } elseif ($existing.splitProfileMatch) { $existing.splitProfileMatch } else { 'campus-wifi*' }
+        targets           = $targetList
+        groupName         = if ($GroupName) { $GroupName } elseif ($existing.groupName) { $existing.groupName } else { 'Dual uplink split' }
+        monitorSeconds    = if ($existing.monitorSeconds) { [int]$existing.monitorSeconds } else { 10 }
+        heartbeatSeconds  = if ($existing.heartbeatSeconds) { [int]$existing.heartbeatSeconds } else { 60 }
+        tcpPort           = if ($TcpPort) { $TcpPort } elseif ($existing.tcpPort) { [int]$existing.tcpPort } else { 22 }
+    }
+
+    $configObject | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $script:ConfigPath -Encoding UTF8
+    Write-Host ("配置已写入：{0}" -f $script:ConfigPath)
+}
+
 if (-not (Test-IsAdmin)) { throw '请在管理员 PowerShell 里运行。' }
 
+$config        = Get-SplitConfig
 $applyScript   = Join-Path $PSScriptRoot 'apply.ps1'
 $monitorScript = Join-Path $PSScriptRoot 'monitor.ps1'
-$config        = Get-SplitConfig
 
 Write-Host '1/3  正在应用分流 ...'
 & $applyScript
