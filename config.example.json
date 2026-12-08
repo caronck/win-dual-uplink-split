@@ -1,0 +1,12 @@
+{
+  "splitProfileMatch": "campus-wifi*",
+  "targets": [
+    "192.0.2.10",
+    "192.0.2.11",
+    "192.0.2.12"
+  ],
+  "groupName": "Dual uplink split",
+  "monitorSeconds": 10,
+  "heartbeatSeconds": 60,
+  "tcpPort": 22
+}
